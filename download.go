@@ -132,17 +132,34 @@ func (p *plugin) add(ctx context.Context, a addJob) (string, error) {
 	}
 	j := dlJob{ID: randomHex(12), Name: name, Category: a.Category, Username: n.Username,
 		Directory: n.Directory, Files: n.Files, AddedAt: now.Unix()}
-	j.Batch = newUUID()
 	j.Dest = "holyarrs/" + j.ID + "/" + safeName(cmpOr(n.Title, name, j.ID))
-	err := p.sl.EnqueueBatch(ctx, j.Batch, n.Username, j.Dest, j.ID, n.Files)
-	if errors.Is(err, errNotFound) {
-		// slskd before 0.26: no batches. It saves into a folder named
-		// after the remote folder.
-		j.Batch = ""
-		j.Dest = safeName(cmpOr(remoteBase(n.Directory), j.ID))
+
+	// One batch per remote folder: an album in CD1 and CD2 folders keeps
+	// them apart, so tracks with the same name don't meet.
+	dirs, byDir := splitByDir(n.Files)
+	j.Multi = len(dirs) > 1
+	var err error
+	for _, d := range dirs {
+		dest := j.Dest
+		if j.Multi && d != n.Directory {
+			dest += "/" + safeName(cmpOr(remoteBase(d), "folder"))
+		}
+		b := newUUID()
+		if err = p.sl.EnqueueBatch(ctx, b, n.Username, dest, j.ID, byDir[d]); err != nil {
+			break
+		}
+		j.Batches = append(j.Batches, b)
+	}
+	if errors.Is(err, errNotFound) && len(j.Batches) == 0 {
+		// slskd before 0.26: no batches. It saves each file into a folder
+		// named after its remote folder.
+		j.Dest = ""
 		err = p.sl.Enqueue(ctx, n.Username, n.Files)
 	}
 	if err != nil {
+		for _, b := range j.Batches {
+			p.log.Printf("download %s: batch %s was sent before an error; cancel it in slskd if it is not wanted", j.ID, b)
+		}
 		return "", err
 	}
 	if a.Stopped {
@@ -161,13 +178,14 @@ func (p *plugin) list(ctx context.Context, category string) ([]jobOut, error) {
 	if err != nil {
 		return nil, err
 	}
+	root := p.root(ctx)
 	out := []jobOut{}
 	changed := false
 	for _, j := range p.st.jobs() {
 		if category != "" && j.Category != category {
 			continue
 		}
-		o, nj := p.status(j, ts)
+		o, nj := p.status(j, ts, root)
 		if nj.Final != j.Final || nj.DoneAt != j.DoneAt || nj.Detail != j.Detail {
 			p.st.putJob(nj)
 			changed = true
@@ -191,7 +209,7 @@ func (p *plugin) get(ctx context.Context, id string) (jobOut, error) {
 	if err != nil {
 		return jobOut{}, err
 	}
-	o, nj := p.status(j, ts)
+	o, nj := p.status(j, ts, p.root(ctx))
 	if nj.Final != j.Final || nj.DoneAt != j.DoneAt || nj.Detail != j.Detail {
 		p.st.putJob(nj)
 		if err := p.st.save(); err != nil {
@@ -216,11 +234,11 @@ func (p *plugin) remove(ctx context.Context, id string, deleteFiles bool) error 
 		}
 	}
 	if deleteFiles {
-		if j.Batch != "" {
+		if j.batched() {
 			err = p.sl.DeleteFolder(ctx, "holyarrs/"+j.ID)
 		} else {
 			for _, f := range j.Files {
-				if err = p.sl.DeleteFile(ctx, j.Dest+"/"+remoteBase(f.Filename)); err != nil {
+				if err = p.sl.DeleteFile(ctx, j.relPath(f)); err != nil {
 					break
 				}
 			}
@@ -248,7 +266,7 @@ func (p *plugin) mine(j dlJob, ts []transfer) []transfer {
 		if t.Username != j.Username || !want[t.Filename] {
 			continue
 		}
-		if j.Batch != "" && t.BatchID != "" && !strings.EqualFold(t.BatchID, j.Batch) {
+		if t.BatchID != "" && j.batched() && !j.hasBatch(t.BatchID) {
 			continue
 		}
 		out = append(out, t)
@@ -258,9 +276,9 @@ func (p *plugin) mine(j dlJob, ts []transfer) []transfer {
 
 // status works out one job's state from its transfers, and returns the job
 // with any final state it reached.
-func (p *plugin) status(j dlJob, ts []transfer) (jobOut, dlJob) {
-	o := jobOut{ID: j.ID, Name: j.Name, Category: j.Category, SavePath: p.cfg.DownloadsPath,
-		ContentPath: joinPath(p.cfg.DownloadsPath, j.Dest), AddedAt: j.AddedAt, DoneAt: j.DoneAt}
+func (p *plugin) status(j dlJob, ts []transfer, root string) (jobOut, dlJob) {
+	o := jobOut{ID: j.ID, Name: j.Name, Category: j.Category, SavePath: root,
+		ContentPath: joinPath(root, j.contentDir()), AddedAt: j.AddedAt, DoneAt: j.DoneAt}
 	for _, f := range j.Files {
 		o.Size += f.Size
 	}
@@ -275,7 +293,9 @@ func (p *plugin) status(j dlJob, ts []transfer) (jobOut, dlJob) {
 	var why string
 	place := 0
 	for _, f := range j.Files {
-		fo := fileOut{Name: remoteBase(f.Filename), Size: f.Size}
+		// HolyArrs finds each file at SavePath + Name, so Name carries
+		// the folders below the downloads folder.
+		fo := fileOut{Name: j.relPath(f), Size: f.Size}
 		t, ok := byName[f.Filename]
 		switch {
 		case !ok:
@@ -391,4 +411,80 @@ func newUUID() string {
 	b[8] = b[8]&0x3f | 0x80
 	h := hex.EncodeToString(b)
 	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// root is slskd's downloads folder as HolyArrs should be told it: the
+// downloads_path setting when set, else the folder slskd reports, which the
+// owner maps under Different folder names in the download client.
+func (p *plugin) root(ctx context.Context) string {
+	if p.cfg.DownloadsPath != "" {
+		return p.cfg.DownloadsPath
+	}
+	p.rootMu.Lock()
+	defer p.rootMu.Unlock()
+	if p.slskdRoot == "" {
+		d, err := p.sl.DownloadsDir(ctx)
+		if err != nil {
+			p.log.Printf("slskd's downloads folder could not be read: %v", err)
+			return ""
+		}
+		p.slskdRoot = strings.TrimRight(d, "/")
+	}
+	return p.slskdRoot
+}
+
+// splitByDir groups files by remote folder, in the order first seen.
+func splitByDir(files []wantFile) ([]string, map[string][]wantFile) {
+	var dirs []string
+	by := map[string][]wantFile{}
+	for _, f := range files {
+		d := remoteDir(f.Filename)
+		if _, ok := by[d]; !ok {
+			dirs = append(dirs, d)
+		}
+		by[d] = append(by[d], f)
+	}
+	return dirs, by
+}
+
+// batched says slskd took the job in batches with our own folder (0.26+).
+func (j dlJob) batched() bool { return j.Batch != "" || len(j.Batches) > 0 }
+
+func (j dlJob) hasBatch(id string) bool {
+	if strings.EqualFold(j.Batch, id) {
+		return true
+	}
+	for _, b := range j.Batches {
+		if strings.EqualFold(b, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// relPath is where slskd saves f, below its downloads folder.
+func (j dlJob) relPath(f wantFile) string {
+	base := remoteBase(f.Filename)
+	leaf := remoteBase(remoteDir(f.Filename))
+	switch {
+	case j.batched() && j.Multi && remoteDir(f.Filename) != j.Directory:
+		return j.Dest + "/" + safeName(cmpOr(leaf, "folder")) + "/" + base
+	case j.batched():
+		return j.Dest + "/" + base
+	default:
+		// Older slskd: a folder named after the remote folder, which on
+		// Linux keeps every character but "/" and NUL.
+		return strings.ReplaceAll(leaf, "\x00", "_") + "/" + base
+	}
+}
+
+// contentDir is the job's own folder below the downloads folder.
+func (j dlJob) contentDir() string {
+	if j.batched() {
+		return j.Dest
+	}
+	if j.Multi || len(j.Files) == 0 {
+		return ""
+	}
+	return strings.ReplaceAll(remoteBase(remoteDir(j.Files[0].Filename)), "\x00", "_")
 }

@@ -61,9 +61,6 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	if c.APIKey == "" {
 		problems = append(problems, "setting api_key is empty; add an API key in slskd's settings (web.authentication.api_keys) and paste it here")
 	}
-	if c.DownloadsPath == "" {
-		problems = append(problems, "setting downloads_path is empty; HolyArrs won't know where finished downloads are")
-	}
 	switch c.Format {
 	case formatAny, formatFLAC, formatMP3:
 	case "":

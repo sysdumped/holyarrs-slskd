@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -21,11 +22,15 @@ type slskd struct {
 	base   string
 	key    string
 	client *http.Client
+	// noProxy is set when HolyArrs gave no proxy: it does that only when
+	// the owner allowed no host, so slskd can't be reached at all.
+	noProxy bool
 }
 
 func newSlskd(base, key string) *slskd {
 	return &slskd{base: strings.TrimRight(base, "/"), key: key,
-		client: &http.Client{Timeout: 30 * time.Second}}
+		client:  &http.Client{Timeout: 30 * time.Second},
+		noProxy: os.Getenv("HTTP_PROXY") == "" && os.Getenv("http_proxy") == ""}
 }
 
 // errNotFound is slskd answering 404.
@@ -62,6 +67,9 @@ func (s *slskd) do(ctx context.Context, method, path string, in, out any) error 
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
+		if s.noProxy {
+			return fmt.Errorf("slskd could not be reached: %w; HolyArrs gave this plugin no way out: add slskd's host and port, such as slskd:5030, to the servers it may reach", plain(err))
+		}
 		return fmt.Errorf("slskd could not be reached: %w", plain(err))
 	}
 	defer resp.Body.Close()
@@ -86,6 +94,22 @@ func (s *slskd) Version(ctx context.Context) (string, error) {
 	var v string
 	err := s.do(ctx, http.MethodGet, "/application/version", nil, &v)
 	return v, err
+}
+
+// DownloadsDir is slskd's downloads folder, as slskd itself sees it.
+func (s *slskd) DownloadsDir(ctx context.Context) (string, error) {
+	var o struct {
+		Directories struct {
+			Downloads string `json:"downloads"`
+		} `json:"directories"`
+	}
+	if err := s.do(ctx, http.MethodGet, "/options", nil, &o); err != nil {
+		return "", err
+	}
+	if o.Directories.Downloads == "" {
+		return "", errors.New("slskd did not say where its downloads folder is")
+	}
+	return o.Directories.Downloads, nil
 }
 
 // Search types, as slskd's API sends them.

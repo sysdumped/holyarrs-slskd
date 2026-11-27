@@ -43,10 +43,14 @@ type dlJob struct {
 	// Dest is the folder inside slskd's downloads folder that the job's
 	// files land in. Batch says slskd was given Dest (0.26+); without it
 	// slskd chose the folder itself.
-	Dest    string `json:"dest"`
-	Batch   string `json:"batch,omitempty"`
-	AddedAt int64  `json:"added_at"`
-	DoneAt  int64  `json:"done_at,omitempty"`
+	Dest  string `json:"dest"`
+	Batch string `json:"batch,omitempty"` // 1.0.0 jobs: one batch
+	// Batches are the slskd batches, one per remote folder; Multi says the
+	// files came from several folders (CD1, CD2) and each has its own.
+	Batches []string `json:"batches,omitempty"`
+	Multi   bool     `json:"multi,omitempty"`
+	AddedAt int64    `json:"added_at"`
+	DoneAt  int64    `json:"done_at,omitempty"`
 	// Final is set once the job finished or failed for good, so it keeps
 	// that state after slskd forgets the transfers.
 	Final  string `json:"final,omitempty"`

@@ -42,6 +42,8 @@ func (f *fakeSlskd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := strings.TrimPrefix(r.URL.Path, "/api/v0")
 	js := func(v any) { w.Header().Set("Content-Type", "application/json"); json.NewEncoder(w).Encode(v) }
 	switch {
+	case r.Method == "GET" && p == "/options":
+		js(map[string]any{"directories": map[string]any{"downloads": "/app/downloads", "incomplete": "/app/incomplete"}})
 	case r.Method == "GET" && p == "/application/version":
 		js("0.26.2")
 	case r.Method == "POST" && p == "/searches":
@@ -268,6 +270,10 @@ func TestGrabAddFinish(t *testing.T) {
 	if j.State != stateFinished || j.Progress != 1 || j.ContentPath != "/downloads/"+dest || j.DoneAt == 0 {
 		t.Errorf("finished: %+v", j)
 	}
+	// HolyArrs looks for each file at SavePath + Name.
+	if j.SavePath != "/downloads" || j.Files[0].Name != dest+"/01 Airbag.flac" {
+		t.Errorf("file paths: save %q, first %q", j.SavePath, j.Files[0].Name)
+	}
 	// It stays finished after slskd forgets the transfers.
 	f.mu.Lock()
 	f.transfers = nil
@@ -431,5 +437,62 @@ func TestConfig(t *testing.T) {
 	}
 	if len(problems) != 1 || !strings.Contains(problems[0], "search_seconds") {
 		t.Errorf("problems %v", problems)
+	}
+}
+
+func TestTwoDiscAlbum(t *testing.T) {
+	two := searchResponse{Username: "carol", HasFreeUploadSlot: true, Files: []searchFile{
+		{Filename: `Music\Alice in Chains\Rainier Fog (2018)\CD1\01 The One You Know.flac`, Size: 10},
+		{Filename: `Music\Alice in Chains\Rainier Fog (2018)\CD1\02 Rainier Fog.flac`, Size: 10},
+		{Filename: `Music\Alice in Chains\Rainier Fog (2018)\CD2\01 Drone.flac`, Size: 10},
+		{Filename: `Music\Alice in Chains\Rainier Fog (2018)\cover.jpg`, Size: 1},
+	}}
+	f := &fakeSlskd{responses: []searchResponse{two}}
+	p, _ := newTest(t, f)
+	p.cfg.DownloadsPath = "" // use slskd's own folder
+	its := items(t, fetch(t, p, "/api", "t=music&artist=Alice+in+Chains&album=Rainier+Fog").Body)
+	if len(its) != 1 || its[0].Title != "Alice in Chains - Rainier Fog (2018) [FLAC]" || its[0].Size != 31 {
+		t.Fatalf("want one release of both discs: %+v", its)
+	}
+	grab := fetch(t, p, strings.TrimPrefix(its[0].Link, "plugin://slskd"), "")
+	add, _ := json.Marshal(addJob{Name: its[0].Title, File: grab.Body})
+	out, err := p.handleDownloader(context.Background(), "add", add)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.(map[string]string)["id"]
+	if len(f.batches) != 3 {
+		t.Fatalf("want one batch per folder (album, CD1, CD2), got %d", len(f.batches))
+	}
+	base := "holyarrs/" + id + "/Alice in Chains - Rainier Fog (2018) [FLAC]"
+	var dests []string
+	for _, b := range f.batches {
+		dests = append(dests, b["options"].(map[string]any)["destination"].(string))
+	}
+	want := []string{base + "/CD1", base + "/CD2", base}
+	for _, w := range want {
+		found := false
+		for _, d := range dests {
+			found = found || d == w
+		}
+		if !found {
+			t.Errorf("no batch into %q: %v", w, dests)
+		}
+	}
+	f.setState("Completed, Succeeded", 0)
+	g, _ := json.Marshal(map[string]string{"id": id})
+	o, _ := p.handleDownloader(context.Background(), "get", g)
+	j := o.(jobOut)
+	if j.State != stateFinished || j.SavePath != "/app/downloads" {
+		t.Fatalf("%s %q", j.State, j.SavePath)
+	}
+	names := map[string]bool{}
+	for _, fo := range j.Files {
+		names[fo.Name] = true
+	}
+	for _, n := range []string{base + "/CD1/01 The One You Know.flac", base + "/CD2/01 Drone.flac", base + "/cover.jpg"} {
+		if !names[n] {
+			t.Errorf("missing %q in %v", n, names)
+		}
 	}
 }

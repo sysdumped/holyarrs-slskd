@@ -26,17 +26,19 @@ address you allow, and to HolyArrs.
 
 ## Set up
 
-1. In slskd, add an API key under `web.authentication.api_keys`, with read
-   and write access.
-2. Install the plugin in HolyArrs. Under **Also allow your own server**, add
-   slskd's host and port, such as `slskd:5030`.
+1. In slskd, add an API key under `web.authentication.api_keys` with
+   `role: readwrite`.
+2. Install the plugin in HolyArrs and allow slskd's host and port, such as
+   `slskd:5030`, as a server of your own. Use a name, not an IP address: if
+   slskd runs elsewhere, give it a name in HolyArrs' container (for example
+   `extra_hosts: ["slskd:192.168.1.20"]`).
 3. Fill in the settings:
 
    | Setting | What to put |
    |---|---|
    | slskd address | Such as `http://slskd:5030` |
-   | slskd API key | The key from step 1 (stored encrypted) |
-   | slskd downloads folder, as HolyArrs sees it | The path where HolyArrs sees slskd's downloads, such as `/downloads/soulseek` |
+   | API key | The key from step 1 (stored encrypted) |
+   | Downloads folder (optional) | Leave empty (see step 5), or slskd's downloads folder as HolyArrs sees it |
    | Audio format | `any`, `flac` or `mp3` |
    | Lowest bitrate for lossy files | In kbps, default 256; `0` keeps all |
    | Search time | 5 to 45 seconds, default 15 |
@@ -45,7 +47,14 @@ address you allow, and to HolyArrs.
 4. Add a **Source** with the address `plugin://slskd` and the download type
    `soulseek`.
 5. Add a **download client** under *From a plugin*, pick this plugin and the
-   download type `soulseek`.
+   download type `soulseek`. With the downloads folder left empty, the plugin
+   reports slskd's own folder (in the slskd image, `/app/downloads`): map it
+   under *Different folder names* to the path where HolyArrs sees the same
+   folder, such as `/app/downloads` → `/downloads/slskd`. Map the whole
+   downloads folder, not the `holyarrs` folder inside it.
+
+Each download lands in `holyarrs/<download id>/<Release name>/` inside
+slskd's downloads folder; a two-disc album keeps `CD1` and `CD2` inside it.
 
 ## What it asks for
 

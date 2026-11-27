@@ -43,6 +43,9 @@ type plugin struct {
 	log   *log.Logger
 	now   func() time.Time
 	addMu sync.Mutex // one add at a time, so a repeated add is seen
+
+	rootMu    sync.Mutex
+	slskdRoot string // slskd's own downloads folder, read once
 }
 
 func newPlugin(cfg config, sl *slskd, st *store, l *log.Logger) *plugin {
@@ -226,7 +229,7 @@ func groupReleases(resps []searchResponse, cfg config, artist string, now time.T
 		byDir := map[string][]searchFile{}
 		var order []string
 		for _, f := range rsp.Files {
-			d := remoteDir(f.Filename)
+			d := albumDir(remoteDir(f.Filename))
 			if _, ok := byDir[d]; !ok {
 				order = append(order, d)
 			}
@@ -315,6 +318,15 @@ func folderRelease(rsp searchResponse, dir string, files []searchFile, cfg confi
 		Files: keep, Size: size, Format: format, Bitrate: minRate,
 		Free: rsp.HasFreeUploadSlot, Queue: rsp.QueueLength, Speed: rsp.UploadSpeed, Found: now,
 	}
+}
+
+// albumDir is the folder a file's album is in: a "CD1" or "Disc 2" folder
+// counts as part of its parent, so a two-disc album is one Release.
+func albumDir(dir string) string {
+	if discDir.MatchString(strings.TrimSpace(remoteBase(dir))) && remoteDir(dir) != "" {
+		return remoteDir(dir)
+	}
+	return dir
 }
 
 func topExt(exts map[string]int) string {

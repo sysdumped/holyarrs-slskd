@@ -1,16 +1,16 @@
 {
   "id": "slskd",
   "name": "slskd (Soulseek)",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "sysdumped",
   "description": "Finds and downloads music on Soulseek through the slskd you run, as a Source and a download client.",
   "long_description": "Adds Soulseek to HolyArrs with your own slskd. As a Source it runs music searches on slskd and turns each folder a user shares into one Release. As a download client it asks slskd to download that folder into a folder of its own inside slskd's downloads, follows the progress and tells HolyArrs where the finished album is, so HolyArrs imports it. Your Soulseek login stays in slskd. The plugin only talks to the slskd address you allow.",
   "how_it_works": [
-    "Run slskd 0.26 or newer next to HolyArrs and add an API key in its settings (web.authentication.api_keys).",
-    "Install the plugin and add your slskd host and port, such as slskd:5030, under Also allow your own server.",
-    "Set the slskd address, the API key and slskd's downloads folder as HolyArrs sees it.",
+    "Run slskd 0.26 or newer next to HolyArrs and add a readwrite API key in its settings (web.authentication.api_keys).",
+    "Install the plugin and allow your slskd host and port, such as slskd:5030, as a server of your own.",
+    "Set the slskd address and the API key.",
     "Add a Source with the address plugin://slskd and the download type soulseek.",
-    "Add a download client From a plugin, pick this plugin and the download type soulseek.",
+    "Add a download client From a plugin with the download type soulseek, and map slskd's downloads folder under Different folder names.",
     "Music searches now also look on Soulseek, and grabs go to slskd."
   ],
   "category": "Sources",
@@ -20,11 +20,16 @@
   "support_url": "https://github.com/sysdumped/holyarrs-slskd/issues",
   "icon_file": "icon.svg",
   "min_app_version": "1.3.2",
-  "download_types": ["soulseek"],
+  "download_types": [
+    "soulseek"
+  ],
   "access": {
     "hosts": [],
     "folders": [],
-    "actions": ["sources.releases", "sources.downloader"]
+    "actions": [
+      "sources.releases",
+      "sources.downloader"
+    ]
   },
   "settings": [
     {
@@ -36,22 +41,25 @@
     },
     {
       "key": "api_key",
-      "label": "slskd API key",
+      "label": "API key",
       "type": "secret",
-      "help": "An API key from slskd's settings, under web.authentication.api_keys."
+      "help": "A readwrite API key from slskd's settings, under web.authentication.api_keys."
     },
     {
       "key": "downloads_path",
-      "label": "slskd downloads folder, as HolyArrs sees it",
+      "label": "Downloads folder (optional)",
       "type": "text",
-      "default": "/downloads/soulseek",
-      "help": "The folder slskd saves downloads in, as the path HolyArrs uses for it. HolyArrs imports finished albums from here."
+      "help": "Leave empty to use slskd's own folder and map it in the download client. Or slskd's downloads folder as the path HolyArrs sees."
     },
     {
       "key": "format",
       "label": "Audio format",
       "type": "select",
-      "options": ["any", "flac", "mp3"],
+      "options": [
+        "any",
+        "flac",
+        "mp3"
+      ],
       "default": "any",
       "help": "Which folders a search keeps: any lossless or lossy album, FLAC only, or MP3 only."
     },
@@ -76,5 +84,6 @@
       "default": 50,
       "help": "From 1 to 100. Users with a free upload slot come first."
     }
-  ]
+  ],
+  "whats_new": "Fixes import: each file is now reported with its folder. A two-disc album (CD1, CD2) is one Release. The downloads folder setting is optional, and the log says when slskd's host is not allowed."
 }
