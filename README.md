@@ -1,0 +1,77 @@
+# slskd (Soulseek) for HolyArrs
+
+A [HolyArrs](https://holyarrs.com) plugin that finds and downloads **music** on
+Soulseek through the [slskd](https://github.com/slskd/slskd) you run. It is
+both a **Source** and a **download client**, with its own download type,
+`soulseek`.
+
+- **Source:** a music search in HolyArrs is run on slskd. The answers are
+  grouped by user and folder, and each folder becomes one Release, such as
+  `Radiohead - OK Computer (1997) [FLAC]`.
+- **Download client:** a grab asks slskd to download that folder into
+  `holyarrs/<download id>/<Release name>` inside slskd's downloads folder.
+  The plugin follows the progress and tells HolyArrs where the finished
+  album is, so HolyArrs imports it.
+
+Your Soulseek login stays in slskd. The plugin only talks to the slskd
+address you allow, and to HolyArrs.
+
+## Needs
+
+- HolyArrs 1.3.2 or newer, on Linux (the Docker image works).
+- slskd 0.26 or newer. Older slskd works too, but then slskd picks the
+  folder name itself and two grabs of folders with the same name can mix.
+- HolyArrs must be able to read slskd's downloads folder, for example the
+  same volume mounted in both containers.
+
+## Set up
+
+1. In slskd, add an API key under `web.authentication.api_keys`, with read
+   and write access.
+2. Install the plugin in HolyArrs. Under **Also allow your own server**, add
+   slskd's host and port, such as `slskd:5030`.
+3. Fill in the settings:
+
+   | Setting | What to put |
+   |---|---|
+   | slskd address | Such as `http://slskd:5030` |
+   | slskd API key | The key from step 1 (stored encrypted) |
+   | slskd downloads folder, as HolyArrs sees it | The path where HolyArrs sees slskd's downloads, such as `/downloads/soulseek` |
+   | Audio format | `any`, `flac` or `mp3` |
+   | Lowest bitrate for lossy files | In kbps, default 256; `0` keeps all |
+   | Search time | 5 to 45 seconds, default 15 |
+   | Most Releases per search | 1 to 100, default 50 |
+
+4. Add a **Source** with the address `plugin://slskd` and the download type
+   `soulseek`.
+5. Add a **download client** under *From a plugin*, pick this plugin and the
+   download type `soulseek`.
+
+## What it asks for
+
+| | |
+|---|---|
+| Permissions | `sources.releases` (to be a Source), `sources.downloader` (to be a download client; HolyArrs shows a red warning for this one) |
+| Hosts | None of its own. You allow your slskd host on the Plugins page |
+| Folders | None. slskd writes the files and HolyArrs reads them |
+| Data folder | `state.json`: recent search results (kept 7 days) and the downloads it follows |
+
+## What it does not do
+
+- No movies or shows: those searches return nothing.
+- No pausing: slskd can't pause a download, so pause and resume say so.
+- No telemetry, no other hosts, no code downloaded at run time.
+- With *delete files*, removing a download asks slskd to delete only that
+  download's own `holyarrs/<download id>` folder.
+
+## Build and test
+
+```sh
+go vet ./...
+go test ./...
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -mod=readonly -o build/amd64/plugin .
+```
+
+## Licence
+
+MIT
