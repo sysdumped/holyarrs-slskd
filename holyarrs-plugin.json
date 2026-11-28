@@ -6,7 +6,7 @@
   "description": "Finds and downloads music on Soulseek through the slskd you run, as a Source and a download client.",
   "long_description": "Adds Soulseek to HolyArrs with your own slskd. As a Source it runs music searches on slskd and turns each folder a user shares into one Release. As a download client it asks slskd to download that folder into a folder of its own inside slskd's downloads, follows the progress and tells HolyArrs where the finished album is, so HolyArrs imports it. Your Soulseek login stays in slskd. The plugin only talks to the slskd address you allow.",
   "how_it_works": [
-    "Run slskd 0.26 or newer next to HolyArrs and add a readwrite API key in its settings (web.authentication.api_keys).",
+    "Run slskd 0.26 or newer with remote_file_management: true, and add a readwrite API key (web.authentication.api_keys).",
     "Install the plugin and allow your slskd host and port, such as slskd:5030, as a server of your own.",
     "Set the slskd address and the API key.",
     "Add a Source with the address plugin://slskd and the download type soulseek.",
@@ -85,5 +85,5 @@
       "help": "From 1 to 100. Users with a free upload slot come first."
     }
   ],
-  "whats_new": "Fixes import: each file is now reported with its folder. A two-disc album (CD1, CD2) is one Release. The downloads folder setting is optional, and the log says when slskd's host is not allowed."
+  "whats_new": "Fixes import: each file is reported with its folder. A two-disc album is one Release. The downloads folder setting is optional. Clearer errors for a missing slskd host or file deletes slskd refuses."
 }

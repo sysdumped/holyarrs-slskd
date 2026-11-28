@@ -27,7 +27,10 @@ address you allow, and to HolyArrs.
 ## Set up
 
 1. In slskd, add an API key under `web.authentication.api_keys` with
-   `role: readwrite`.
+   `role: readwrite`. For *Remove after import* and removing downloads with
+   their files, also set `remote_file_management: true` in `slskd.yml` (or
+   `SLSKD_REMOTE_FILE_MANAGEMENT=true`): without it slskd refuses every file
+   delete.
 2. Install the plugin in HolyArrs and allow slskd's host and port, such as
    `slskd:5030`, as a server of your own. Use a name, not an IP address: if
    slskd runs elsewhere, give it a name in HolyArrs' container (for example

@@ -23,13 +23,15 @@ type fakeSlskd struct {
 	mu        sync.Mutex
 	key       string
 	noBatches bool
-	responses []searchResponse
-	transfers []transfer
-	batches   []map[string]any
-	legacy    []string // users enqueued the old way
-	deleted   []string // decoded paths
-	cancelled []string
-	searches  []string
+	// noFileManagement is slskd with remote_file_management off.
+	noFileManagement bool
+	responses        []searchResponse
+	transfers        []transfer
+	batches          []map[string]any
+	legacy           []string // users enqueued the old way
+	deleted          []string // decoded paths
+	cancelled        []string
+	searches         []string
 }
 
 func (f *fakeSlskd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -85,6 +87,8 @@ func (f *fakeSlskd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "DELETE" && strings.HasPrefix(p, "/transfers/downloads/"):
 		f.cancelled = append(f.cancelled, p)
 		w.WriteHeader(http.StatusNoContent)
+	case r.Method == "DELETE" && strings.HasPrefix(p, "/files/downloads/") && f.noFileManagement:
+		w.WriteHeader(http.StatusForbidden)
 	case r.Method == "DELETE" && strings.HasPrefix(p, "/files/downloads/"):
 		enc := p[strings.LastIndex(p, "/")+1:]
 		b, _ := base64.StdEncoding.DecodeString(enc)
@@ -494,5 +498,19 @@ func TestTwoDiscAlbum(t *testing.T) {
 		if !names[n] {
 			t.Errorf("missing %q in %v", n, names)
 		}
+	}
+}
+
+func TestDeleteWithoutRemoteFileManagement(t *testing.T) {
+	f := &fakeSlskd{responses: []searchResponse{album}, noFileManagement: true}
+	p, _ := newTest(t, f)
+	it := items(t, fetch(t, p, "/api", "t=search&q=Radiohead").Body)[0]
+	grab := fetch(t, p, strings.TrimPrefix(it.Link, "plugin://slskd"), "")
+	add, _ := json.Marshal(addJob{Name: it.Title, File: grab.Body})
+	out, _ := p.handleDownloader(context.Background(), "add", add)
+	rm, _ := json.Marshal(map[string]any{"id": out.(map[string]string)["id"], "delete_files": true})
+	_, err := p.handleDownloader(context.Background(), "remove", rm)
+	if err == nil || !strings.Contains(err.Error(), "remote_file_management") {
+		t.Fatalf("want a remote_file_management hint, got %v", err)
 	}
 }

@@ -41,8 +41,10 @@ type statusError struct{ code int }
 
 func (e statusError) Error() string {
 	switch e.code {
-	case http.StatusUnauthorized, http.StatusForbidden:
+	case http.StatusUnauthorized:
 		return "slskd refused the API key; check the api_key setting"
+	case http.StatusForbidden:
+		return "slskd refused this; the API key needs role readwrite"
 	}
 	return fmt.Sprintf("slskd answered status %d", e.code)
 }
@@ -263,6 +265,12 @@ func (s *slskd) deleteRel(ctx context.Context, prefix, rel string) error {
 	err := s.do(ctx, http.MethodDelete, prefix+enc, nil, nil)
 	if errors.Is(err, errNotFound) {
 		return nil
+	}
+	var se statusError
+	if errors.As(err, &se) && se.code == http.StatusForbidden {
+		// slskd answers 403 to every file delete unless remote file
+		// management is on, whatever the key's role.
+		return errors.New("slskd does not allow deleting files; set remote_file_management: true in slskd.yml (or SLSKD_REMOTE_FILE_MANAGEMENT=true) and give the API key role readwrite")
 	}
 	return err
 }
