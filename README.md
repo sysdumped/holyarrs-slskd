@@ -48,7 +48,11 @@ address you allow, and to HolyArrs.
    | Most Releases per search | 1 to 100, default 50 |
 
 4. Add a **Source** with the address `plugin://slskd` and the download type
-   `soulseek`.
+   `soulseek`. The download type `soulseek` is offered when you add the
+   Source; editing an existing Source may offer only Torrents and Usenet, so
+   add it again if `soulseek` is missing. With the wrong type, HolyArrs sends
+   Soulseek Releases to your torrent client, which fails with "This
+   Downloader cannot yet fetch download files through a Source proxy".
 5. Add a **download client** under *From a plugin*, pick this plugin and the
    download type `soulseek`. With the downloads folder set as above, no
    *Different folder names* pair is needed.
