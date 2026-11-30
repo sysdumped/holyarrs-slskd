@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -178,7 +179,10 @@ func (p *plugin) list(ctx context.Context, category string) ([]jobOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	root := p.root(ctx)
+	root, err := p.root(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := []jobOut{}
 	changed := false
 	for _, j := range p.st.jobs() {
@@ -209,7 +213,11 @@ func (p *plugin) get(ctx context.Context, id string) (jobOut, error) {
 	if err != nil {
 		return jobOut{}, err
 	}
-	o, nj := p.status(j, ts, p.root(ctx))
+	root, err := p.root(ctx)
+	if err != nil {
+		return jobOut{}, err
+	}
+	o, nj := p.status(j, ts, root)
 	if nj.Final != j.Final || nj.DoneAt != j.DoneAt || nj.Detail != j.Detail {
 		p.st.putJob(nj)
 		if err := p.st.save(); err != nil {
@@ -416,21 +424,33 @@ func newUUID() string {
 // root is slskd's downloads folder as HolyArrs should be told it: the
 // downloads_path setting when set, else the folder slskd reports, which the
 // owner maps under Different folder names in the download client.
-func (p *plugin) root(ctx context.Context) string {
+//
+// Without a known folder HolyArrs could not find any file, so it gets an
+// error that says what to set rather than an empty path.
+func (p *plugin) root(ctx context.Context) (string, error) {
 	if p.cfg.DownloadsPath != "" {
-		return p.cfg.DownloadsPath
+		return p.cfg.DownloadsPath, nil
 	}
 	p.rootMu.Lock()
 	defer p.rootMu.Unlock()
-	if p.slskdRoot == "" {
-		d, err := p.sl.DownloadsDir(ctx)
-		if err != nil {
-			p.log.Printf("slskd's downloads folder could not be read: %v", err)
-			return ""
-		}
-		p.slskdRoot = strings.TrimRight(d, "/")
+	if p.slskdRoot != "" {
+		return p.slskdRoot, nil
 	}
-	return p.slskdRoot
+	d, err := p.sl.DownloadsDir(ctx)
+	var se statusError
+	switch {
+	case errors.As(err, &se) && se.code == http.StatusForbidden:
+		// slskd 0.26 shares its settings with administrator keys only.
+		err = errors.New("slskd shares its downloads folder only with an administrator API key; fill in the plugin's Downloads folder setting with that folder as HolyArrs sees it")
+	case err != nil:
+		err = fmt.Errorf("slskd's downloads folder could not be read (%w); fill in the plugin's Downloads folder setting", err)
+	}
+	if err != nil {
+		p.log.Print(err)
+		return "", err
+	}
+	p.slskdRoot = strings.TrimRight(d, "/")
+	return p.slskdRoot, nil
 }
 
 // splitByDir groups files by remote folder, in the order first seen.

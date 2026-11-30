@@ -25,6 +25,9 @@ type fakeSlskd struct {
 	noBatches bool
 	// noFileManagement is slskd with remote_file_management off.
 	noFileManagement bool
+	// adminOnlyOptions is slskd 0.26, which shows its settings to
+	// administrator keys only.
+	adminOnlyOptions bool
 	responses        []searchResponse
 	transfers        []transfer
 	batches          []map[string]any
@@ -44,6 +47,8 @@ func (f *fakeSlskd) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := strings.TrimPrefix(r.URL.Path, "/api/v0")
 	js := func(v any) { w.Header().Set("Content-Type", "application/json"); json.NewEncoder(w).Encode(v) }
 	switch {
+	case r.Method == "GET" && p == "/options" && f.adminOnlyOptions:
+		w.WriteHeader(http.StatusForbidden)
 	case r.Method == "GET" && p == "/options":
 		js(map[string]any{"directories": map[string]any{"downloads": "/app/downloads", "incomplete": "/app/incomplete"}})
 	case r.Method == "GET" && p == "/application/version":
@@ -512,5 +517,26 @@ func TestDeleteWithoutRemoteFileManagement(t *testing.T) {
 	_, err := p.handleDownloader(context.Background(), "remove", rm)
 	if err == nil || !strings.Contains(err.Error(), "remote_file_management") {
 		t.Fatalf("want a remote_file_management hint, got %v", err)
+	}
+}
+
+func TestNoDownloadsFolderSaysWhatToSet(t *testing.T) {
+	f := &fakeSlskd{responses: []searchResponse{album}, adminOnlyOptions: true}
+	p, _ := newTest(t, f)
+	p.cfg.DownloadsPath = ""
+	it := items(t, fetch(t, p, "/api", "t=search&q=Radiohead").Body)[0]
+	grab := fetch(t, p, strings.TrimPrefix(it.Link, "plugin://slskd"), "")
+	add, _ := json.Marshal(addJob{Name: it.Title, File: grab.Body})
+	if _, err := p.handleDownloader(context.Background(), "add", add); err != nil {
+		t.Fatal(err)
+	}
+	_, err := p.handleDownloader(context.Background(), "list", []byte(`{}`))
+	if err == nil || !strings.Contains(err.Error(), "Downloads folder") {
+		t.Fatalf("want a hint to set the Downloads folder, got %v", err)
+	}
+	p.cfg.DownloadsPath = "/downloads/slsk/completed"
+	out, err := p.handleDownloader(context.Background(), "list", []byte(`{}`))
+	if err != nil || out.([]jobOut)[0].SavePath != "/downloads/slsk/completed" {
+		t.Fatalf("%v %v", out, err)
 	}
 }

@@ -41,7 +41,7 @@ address you allow, and to HolyArrs.
    |---|---|
    | slskd address | Such as `http://slskd:5030` |
    | API key | The key from step 1 (stored encrypted) |
-   | Downloads folder (optional) | Leave empty (see step 5), or slskd's downloads folder as HolyArrs sees it |
+   | Downloads folder, as HolyArrs sees it | slskd's downloads folder as the path HolyArrs uses, such as `/downloads/slskd` |
    | Audio format | `any`, `flac` or `mp3` |
    | Lowest bitrate for lossy files | In kbps, default 256; `0` keeps all |
    | Search time | 5 to 45 seconds, default 15 |
@@ -50,11 +50,14 @@ address you allow, and to HolyArrs.
 4. Add a **Source** with the address `plugin://slskd` and the download type
    `soulseek`.
 5. Add a **download client** under *From a plugin*, pick this plugin and the
-   download type `soulseek`. With the downloads folder left empty, the plugin
-   reports slskd's own folder (in the slskd image, `/app/downloads`): map it
-   under *Different folder names* to the path where HolyArrs sees the same
-   folder, such as `/app/downloads` → `/downloads/slskd`. Map the whole
-   downloads folder, not the `holyarrs` folder inside it.
+   download type `soulseek`. With the downloads folder set as above, no
+   *Different folder names* pair is needed.
+
+   With an `administrator` API key you may instead leave the downloads folder
+   empty: the plugin then reads slskd's own folder (in the slskd image,
+   `/app/downloads`) and you map it under *Different folder names*, such as
+   `/app/downloads` → `/downloads/slskd`. slskd 0.26 shows that folder to
+   administrator keys only.
 
 Each download lands in `holyarrs/<download id>/<Release name>/` inside
 slskd's downloads folder; a two-disc album keeps `CD1` and `CD2` inside it.
