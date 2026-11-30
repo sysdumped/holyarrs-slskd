@@ -98,9 +98,13 @@ func (p *plugin) torznab(ctx context.Context, rawQuery string) feedAnswer {
 	case "music", "search":
 	default:
 		// Movie and show searches: Soulseek here is for music only.
+		p.log.Printf("a %s search was left out: this Source is for music only", trimTo(q.Get("t"), 20))
 		return xmlAnswer(rssXML(nil))
 	}
-	if !wantsAudio(q.Get("cat")) {
+	// A music search is music whatever categories the Source was given; a
+	// plain text search keeps them, so a show title isn't searched here.
+	if q.Get("t") == "search" && !wantsAudio(q.Get("cat")) {
+		p.log.Printf("a search in categories %s was left out: they are not music (3000-3999)", trimTo(q.Get("cat"), 60))
 		return xmlAnswer(rssXML(nil))
 	}
 	artist, album := strings.TrimSpace(q.Get("artist")), strings.TrimSpace(q.Get("album"))

@@ -540,3 +540,14 @@ func TestNoDownloadsFolderSaysWhatToSet(t *testing.T) {
 		t.Fatalf("%v %v", out, err)
 	}
 }
+
+func TestMusicSearchIgnoresOddCategories(t *testing.T) {
+	f := &fakeSlskd{responses: []searchResponse{album}}
+	p, _ := newTest(t, f)
+	if n := len(items(t, fetch(t, p, "/api", "t=music&artist=Radiohead&album=OK+Computer&cat=100123").Body)); n != 1 {
+		t.Fatalf("a music search with custom categories gave %d releases", n)
+	}
+	if n := len(items(t, fetch(t, p, "/api", "t=search&q=Some+Show&cat=5000").Body)); n != 0 || len(f.searches) != 1 {
+		t.Fatalf("a show search reached slskd: %d releases, searches %v", n, f.searches)
+	}
+}
