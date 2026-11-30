@@ -392,7 +392,7 @@ type rssItem struct {
 	GUID      string `xml:"guid"`
 	Link      string `xml:"link"`
 	Size      int64  `xml:"size"`
-	PubDate   string `xml:"pubDate"`
+	PubDate   string `xml:"pubDate,omitempty"`
 	Enclosure struct {
 		URL    string `xml:"url,attr"`
 		Length int64  `xml:"length,attr"`
@@ -419,7 +419,10 @@ func rssXML(rs []*release) []byte {
 	}{Version: "2.0", NS: "http://torznab.com/schemas/2015/feed", Channel: channel{Title: "slskd"}}
 	for _, r := range rs {
 		link := "plugin://" + pluginID + "/grab/" + r.ID
-		it := rssItem{Title: r.Title, GUID: r.ID, Link: link, Size: r.Size, PubDate: r.Found.UTC().Format(time.RFC1123Z)}
+		// No pubDate: a Soulseek share has no posting date, and the search
+		// time would look like a fresh post, which HolyArrs' automatic
+		// searches hold for the whole protocol wait, restarted each search.
+		it := rssItem{Title: r.Title, GUID: r.ID, Link: link, Size: r.Size}
 		it.Enclosure.URL, it.Enclosure.Length, it.Enclosure.Type = link, r.Size, grabType
 		cat := catAudio
 		if lossless[r.Format] {

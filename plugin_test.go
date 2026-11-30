@@ -551,3 +551,11 @@ func TestMusicSearchIgnoresOddCategories(t *testing.T) {
 		t.Fatalf("a show search reached slskd: %d releases, searches %v", n, f.searches)
 	}
 }
+
+func TestReleasesHaveNoPostingDate(t *testing.T) {
+	p, _ := newTest(t, &fakeSlskd{responses: []searchResponse{album}})
+	body := fetch(t, p, "/api", "t=music&artist=Radiohead&album=OK+Computer").Body
+	if len(items(t, body)) != 1 || strings.Contains(string(body), "pubDate") {
+		t.Fatalf("a release has a posting date, which HolyArrs would hold:\n%s", body)
+	}
+}

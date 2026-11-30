@@ -1,7 +1,7 @@
 {
   "id": "slskd",
   "name": "slskd (Soulseek)",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "sysdumped",
   "description": "Finds and downloads music on Soulseek through the slskd you run, as a Source and a download client.",
   "long_description": "Adds Soulseek to HolyArrs with your own slskd. As a Source it runs music searches on slskd and turns each folder a user shares into one Release. As a download client it asks slskd to download that folder into a folder of its own inside slskd's downloads, follows the progress and tells HolyArrs where the finished album is, so HolyArrs imports it. Your Soulseek login stays in slskd. The plugin only talks to the slskd address you allow.",
@@ -85,5 +85,5 @@
       "help": "From 1 to 100. Users with a free upload slot come first."
     }
   ],
-  "whats_new": "slskd 0.26 shows its downloads folder to administrator keys only: set the Downloads folder, and the plugin now says so instead of reporting an empty path."
+  "whats_new": "Automatic searches now grab Soulseek Releases: they no longer carry the search time as a posting date, which HolyArrs held for the whole protocol wait."
 }
