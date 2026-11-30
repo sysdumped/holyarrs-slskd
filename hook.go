@@ -114,6 +114,9 @@ func (h *hookLoop) run(ctx context.Context) {
 				return
 			}
 			if err != nil {
+				// What HolyArrs is told goes in this log too, so a refused
+				// grab or a failed check can be seen here.
+				h.log.Printf("%s %s: %v", h.hook, trimTo(j.Op, 20), err)
 				h.reply(ctx, j.ID, nil, err.Error())
 				return
 			}

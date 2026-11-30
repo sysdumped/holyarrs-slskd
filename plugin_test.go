@@ -222,6 +222,9 @@ func TestSearchText(t *testing.T) {
 	if got := searchText(`AC/DC - "Back in Black" (Remastered)`); got != "AC DC Back in Black Remastered" {
 		t.Errorf("got %q", got)
 	}
+	if got := searchText("Watain Rabid Death\u2019s Curse"); got != "Watain Rabid Death s Curse" {
+		t.Errorf("got %q", got)
+	}
 }
 
 func TestGrabAddFinish(t *testing.T) {

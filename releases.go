@@ -158,7 +158,8 @@ func wantsAudio(cats string) bool {
 func searchText(s string) string {
 	s = strings.Map(func(r rune) rune {
 		switch r {
-		case '"', '\'', '(', ')', '[', ']', '{', '}', ',', ':', ';', '!', '?', '/', '\\', '*', '&', '+':
+		case '"', '\'', '(', ')', '[', ']', '{', '}', ',', ':', ';', '!', '?', '/', '\\', '*', '&', '+',
+			'\u2018', '\u2019', '\u201c', '\u201d', '\u00b4', '`':
 			return ' '
 		}
 		return r
